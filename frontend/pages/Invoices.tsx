@@ -1,3 +1,4 @@
+import { createPortal, flushSync } from 'react-dom';
 import React, { useState } from 'react';
 import { Plus, Download, CheckCircle, Trash2, Square, CheckSquare } from 'lucide-react';
 import { AppData, Invoice, InvoiceItem, InvoiceStatus } from '../types';
@@ -111,10 +112,8 @@ const Invoices: React.FC<InvoicesProps> = ({ data, onAddInvoice, onUpdateStatus,
   };
 
   const handlePrint = (inv: Invoice) => {
-    setSelectedInvoice(inv);
-    setTimeout(() => {
-      window.print();
-    }, 100);
+    flushSync(() => setSelectedInvoice(inv));
+    window.print();
   };
 
   const printCustomer = selectedInvoice ? data.customers.find(c => c.id === selectedInvoice.customerId) : null;
@@ -351,9 +350,9 @@ const Invoices: React.FC<InvoicesProps> = ({ data, onAddInvoice, onUpdateStatus,
       )}
 
       {/* Professional Print Template */}
-      <div className="hidden print-only p-10 max-w-4xl mx-auto bg-white text-black font-serif">
+      {selectedInvoice && createPortal(<div className="print-only bg-white text-black font-serif">
         {selectedInvoice && (
-          <div className="flex flex-col min-h-[28cm]">
+          <div className="invoice-sheet">
             <div className="flex justify-between items-start mb-12">
                <div>
                  <h1 className="text-4xl font-bold text-gray-900 tracking-wide uppercase mb-2">Invoice</h1>
@@ -361,7 +360,7 @@ const Invoices: React.FC<InvoicesProps> = ({ data, onAddInvoice, onUpdateStatus,
                </div>
                <div className="text-right">
                  <h2 className="text-xl font-bold text-gray-800">{businessName}</h2>
-                 <p className="text-sm text-gray-600 mt-1">Authorized Business Partner</p>
+                 <p className="text-sm text-gray-600 mt-1">{selectedInvoice.status}</p>
                  <p className="text-sm text-gray-600">{new Date().toLocaleDateString()}</p>
                </div>
             </div>
@@ -435,7 +434,7 @@ const Invoices: React.FC<InvoicesProps> = ({ data, onAddInvoice, onUpdateStatus,
             <div className="mt-auto pt-8 border-t border-gray-200 flex justify-between items-end">
                 <div>
                     <p className="text-sm text-gray-500 italic">Thank you for your business!</p>
-                    <p className="text-xs text-gray-400 mt-1">Payment is required by the due date.</p>
+                    <p className="text-xs text-gray-400 mt-1">{selectedInvoice.status === InvoiceStatus.PAID ? 'Paid in full' : 'Payment is required by the due date.'}</p>
                 </div>
                 <div className="text-center">
                     <div className="h-16 w-40 border-b border-gray-300 mb-2"></div>
@@ -444,7 +443,7 @@ const Invoices: React.FC<InvoicesProps> = ({ data, onAddInvoice, onUpdateStatus,
             </div>
           </div>
         )}
-      </div>
+      </div>, document.body)}
     </div>
   );
 };

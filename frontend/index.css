@@ -67,6 +67,13 @@ body {
 
 /* Print styles */
 @media print {
+  @page { margin: 14mm; }
+  .print-only { overflow-wrap: anywhere; font-size: 10pt; }
+  .print-only table { width: 100%; border-collapse: collapse; }
+  .print-only tr, .invoice-sheet > div:not(:has(table)) { break-inside: avoid; }
+  .print-only th, .print-only td { padding: 6pt 4pt; border-bottom: 1px solid #ddd; }
+  .print-only td:last-child { white-space: nowrap; }
+  .print-only thead { display: table-header-group; }
   .no-print {
     display: none !important;
   }

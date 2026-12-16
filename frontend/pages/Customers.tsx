@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { reminderUrl } from '../services/reminder';
 import React, { useState } from 'react';
 import { Plus, Search, Trash2, User, FileText, ArrowRightLeft, Download, X, ArrowUpRight, ArrowDownLeft, MessageCircle, Pencil } from 'lucide-react';
 import { AppData, Customer, Payment, Invoice, InvoiceStatus } from '../types';
@@ -47,8 +49,8 @@ const Customers: React.FC<CustomersProps> = ({
 
   const filteredCustomers = data.customers.filter(c => 
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.phone.includes(searchTerm) ||
-    c.email.toLowerCase().includes(searchTerm.toLowerCase())
+    c.phone?.includes(searchTerm) ||
+    c.email?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   // --- Helpers ---
@@ -87,15 +89,13 @@ const Customers: React.FC<CustomersProps> = ({
 
   const sendWhatsAppReminder = (balance: number) => {
       if (!selectedCustomer) return;
-      const phone = selectedCustomer.phone.replace(/\D/g, ''); // Strip non-digits
-      if (phone.length < 10) {
-          alert("Invalid phone number for this customer.");
+      const url = reminderUrl(selectedCustomer.phone, selectedCustomer.name, balance);
+      if (!url) {
+          alert("Use a 10-digit Indian mobile number or an international number with its country code.");
           return;
       }
       
-      const text = `Hello ${selectedCustomer.name}, your pending balance with us is ₹${balance}. Please pay at your earliest convenience. Thank you.`;
-      const url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   // --- Handlers ---
@@ -176,7 +176,7 @@ const Customers: React.FC<CustomersProps> = ({
   }
 
   const handlePrintStatement = () => {
-    setTimeout(() => window.print(), 100);
+    window.print();
   };
 
   // --- Render Logic ---
@@ -217,7 +217,7 @@ const Customers: React.FC<CustomersProps> = ({
 
     const totalDebits = customerInvoices.reduce((sum, i) => sum + i.totalAmount, 0);
     const totalCredits = customerPayments.reduce((sum, p) => sum + p.amount, 0);
-    const netBalance = totalDebits - totalCredits;
+    const netBalance = Number((totalDebits - totalCredits).toFixed(2));
 
     return (
       <div className="space-y-6 animate-in fade-in slide-in-from-right-8 pb-20">
@@ -244,6 +244,7 @@ const Customers: React.FC<CustomersProps> = ({
              {netBalance > 0 && (
                  <button 
                     onClick={() => sendWhatsAppReminder(netBalance)}
+                    aria-label="WhatsApp Reminder"
                     className="bg-green-600 text-white p-2 rounded-full shadow-lg"
                  >
                      <MessageCircle size={20} />
@@ -372,7 +373,7 @@ const Customers: React.FC<CustomersProps> = ({
         </div>
 
         {/* Statement Print Template */}
-        <div className="hidden print-only p-8 bg-white text-black">
+        {createPortal(<div className="print-only bg-white text-black">
             <h1 className="text-2xl font-bold mb-2">Statement of Account (Hisab)</h1>
             <div className="flex justify-between mb-8">
                 <div>
@@ -409,7 +410,7 @@ const Customers: React.FC<CustomersProps> = ({
             <div className="text-right">
                 <h3 className="text-xl font-bold">Net Balance: ₹{netBalance.toFixed(2)}</h3>
             </div>
-        </div>
+        </div>, document.body)}
 
         {/* Payment Modal (Green) */}
         {isPaymentModalOpen && (
