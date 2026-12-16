@@ -9,7 +9,7 @@ const isDate = (value) => {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
-const isAmount = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1000000000;
+const isAmount = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1000000000 && Number(value.toFixed(2)) === value;
 
 function assertValid(condition, message) {
   if (!condition) {
@@ -42,7 +42,7 @@ function sanitizeInvoice(input, { partial = false } = {}) {
       assertValid(isPlainObject(item) && isNonEmptyString(item.description, 500) && isAmount(item.amount), 'Each invoice item needs a description and a positive amount');
       return { id: typeof item.id === 'string' ? item.id.slice(0, 100) : undefined, description: item.description.trim(), amount: item.amount };
     });
-    result.totalAmount = result.items.reduce((total, item) => total + item.amount, 0);
+    result.totalAmount = result.items.reduce((total, item) => total + Math.round(item.amount*100), 0)/100;
   }
   if (!partial || result.customerId !== undefined) assertValid(isNonEmptyString(result.customerId, 100), 'A customer is required');
   if (!partial || result.customerName !== undefined) assertValid(isNonEmptyString(result.customerName, 120), 'Customer name is required');

@@ -7,9 +7,9 @@ export interface Customer {
 }
 
 export enum InvoiceStatus {
-  PAID = 'Paid',
-  PENDING = 'Pending',
-  OVERDUE = 'Overdue'
+  PAID = "Paid",
+  PENDING = "Pending",
+  OVERDUE = "Overdue",
 }
 
 export interface InvoiceItem {
@@ -35,7 +35,7 @@ export interface Expense {
   title: string;
   amount: number;
   date: string;
-  category: 'Fuel' | 'Maintenance' | 'Rent' | 'Supplies' | 'Other';
+  category: "Fuel" | "Maintenance" | "Rent" | "Supplies" | "Other";
 }
 
 export interface Payment {
@@ -47,11 +47,30 @@ export interface Payment {
   invoiceId?: string; // Optional link to specific invoice
 }
 
-export type PageView = 'dashboard' | 'customers' | 'invoices' | 'expenses' | 'reports' | 'settings';
+export type PageView =
+  | "transactions"
+  | "suppliers"
+  | "payments"
+  | "dashboard"
+  | "customers"
+  | "invoices"
+  | "expenses"
+  | "reports"
+  | "settings";
 
 export interface AppData {
+  suppliers: Customer[];
+  entries: Entry[];
   customers: Customer[];
   invoices: Invoice[];
   expenses: Expense[];
   payments: Payment[];
+}
+export interface Entry {
+  id: string;
+  supplierId: string;
+  date: string;
+  kind: "Bill" | "Payout";
+  amount: number;
+  notes: string;
 }

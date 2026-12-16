@@ -1,141 +1,239 @@
-import React, { useState } from 'react';
-import { IndianRupee } from 'lucide-react';
-import { API_URL } from '../services/apiConfig';
-
-interface LoginProps {
-  onLogin: (businessName: string, token: string) => void;
-}
-
-const Login: React.FC<LoginProps> = ({ onLogin }) => {
-  const [isRegister, setIsRegister] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    businessName: '',
-    email: '',
-    password: ''
-  });
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setIsLoading(true);
-
-    try {
-      const endpoint = isRegister ? '/auth/register' : '/auth/login';
-      const body = isRegister 
-        ? formData 
-        : { email: formData.email, password: formData.password };
-
-      const response = await fetch(`${API_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Authentication failed');
-      }
-
-      onLogin(data.businessName, data.token);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-stone-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-stone-900 p-8 rounded-2xl shadow-2xl border border-stone-800 relative overflow-hidden">
-        
-        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-600 to-orange-600"></div>
-
-        <div className="flex justify-center mb-8">
-          <div className="bg-amber-600/20 p-4 rounded-full text-amber-500 ring-1 ring-amber-500/30">
-            <IndianRupee size={40} />
-          </div>
-        </div>
-        
-        <h1 className="text-3xl font-bold text-center text-stone-100 mb-3">
-          {isRegister ? 'Create Account' : 'Welcome Back'}
-        </h1>
-        <p className="text-center text-stone-400 mb-8">
-          {isRegister ? 'Start managing your business' : 'Sign in to your account'}
-        </p>
-
-        {error && (
-          <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-400 text-sm">
-            {error}
-          </div>
-        )}
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {isRegister && (
-            <div>
-              <label className="block text-sm font-medium text-stone-300 mb-1">Business Name</label>
-              <input
-                type="text"
-                required
-                className="w-full p-3 bg-stone-950 border border-stone-700 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none"
-                value={formData.businessName}
-                onChange={(e) => setFormData({...formData, businessName: e.target.value})}
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-stone-300 mb-1">Email</label>
-            <input
-              type="email"
-              required
-              className="w-full p-3 bg-stone-950 border border-stone-700 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none"
-              value={formData.email}
-              onChange={(e) => setFormData({...formData, email: e.target.value})}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-stone-300 mb-1">Password</label>
-            <input
-              type="password"
-              required
-                minLength={12}
-              className="w-full p-3 bg-stone-950 border border-stone-700 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none"
-              value={formData.password}
-              onChange={(e) => setFormData({...formData, password: e.target.value})}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-3 rounded-lg transition-all shadow-lg disabled:opacity-50"
-          >
-            {isLoading ? 'Please wait...' : (isRegister ? 'Create Account' : 'Sign In')}
-          </button>
-        </form>
-
-        <div className="mt-6 text-center">
-          <button
-            onClick={() => {
-              setIsRegister(!isRegister);
-              setError('');
-            }}
-            className="text-amber-500 hover:text-amber-400 text-sm"
-          >
-            {isRegister ? 'Already have an account? Sign in' : "Don't have an account? Register"}
-          </button>
-        </div>
-        
-        <p className="text-center text-xs text-stone-500 mt-8">
-          Your data is secure and encrypted
-        </p>
-      </div>
-    </div>
+import React, { useState } from "react";
+import { Brand } from "../components/ui";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { request } from "../services/storage";
+function Landscape() {
+  const lines = Array.from({ length: 6 }, (_, i) =>
+    Array.from({ length: 161 }, (_, j) => {
+      const x = j * 5,
+        y =
+          356 +
+          i * 75 +
+          Math.sin(j * 0.04 + i * 1.6) * 75 +
+          Math.cos(j * 0.077 + i) * 34 +
+          Math.sin(j * 1.8) * 3 +
+          Math.sin(j * 0.31) * 7;
+      return x + "," + Math.round(y);
+    }).join(" "),
   );
-};
-
-export default Login;
+  return (
+    <svg
+      className="scene"
+      viewBox="0 0 800 850"
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern
+          id="hatch"
+          width="4"
+          height="4"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(32)"
+        >
+          <path d="M0 0V4" stroke="#fff6d5" strokeWidth=".8" />
+        </pattern>
+      </defs>
+      <circle cx="505" cy="282" r="119" fill="#edbf59" />
+      {[135, 157, 185, 219, 259].map((r) => (
+        <circle
+          key={r}
+          cx="505"
+          cy="282"
+          r={r}
+          stroke="#c59a45"
+          opacity=".38"
+          fill="none"
+        />
+      ))}
+      {lines.map((line, i) => (
+        <g key={i}>
+          <polygon
+            points={line + " 800,850 0,850"}
+            fill={
+              [
+                "#dfbc75",
+                "#ba985c",
+                "#938555",
+                "#686c4e",
+                "#424e40",
+                "#223a31",
+              ][i]
+            }
+          />
+          {Array.from({ length: 26 }, (_, k) => (
+            <polyline
+              key={k}
+              points={line}
+              fill="none"
+              stroke="#fff5cb"
+              opacity=".45"
+              strokeWidth=".8"
+              transform={"translate(" + k * 3 + " " + k * 4 + ")"}
+            />
+          ))}
+          <polygon
+            points={line + " 800,850 0,850"}
+            fill="url(#hatch)"
+            opacity=".38"
+          />
+        </g>
+      ))}
+      <path d="M0 765Q250 710 800 741V850H0" fill="#d8b675" />
+      {Array.from({ length: 40 }, (_, i) => (
+        <path
+          key={i}
+          d={
+            "M" +
+            ((i * 47) % 800) +
+            " " +
+            (754 + i * 2.5) +
+            "h" +
+            ((i * 29) % 196)
+          }
+          stroke="#fff3be"
+          strokeWidth="2"
+        />
+      ))}
+      {[0, 1].map((i) => (
+        <g key={i} transform={i ? "translate(800 35) scale(-1 1)" : ""}>
+          <path d="M0 725L355 850H0" fill="#182f28" />
+          {Array.from({ length: 44 }, (_, j) => (
+            <path
+              key={j}
+              transform={
+                "translate(" +
+                j * 7 +
+                " " +
+                (740 + j * 2.5) +
+                ") scale(" +
+                (1 - j / 49) * (0.5 + Math.abs(Math.sin(j * 9))) +
+                ")"
+              }
+              fill="#182f28"
+              d="M0 0l-24 6 10-22-6 3 11-22-5 2 10-26-4 2L0-94 9-58l-4 2 10 25-6-3 11 23-8-2L25 6Z"
+            />
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+export default function Login({
+  login,
+}: {
+  login: (user: { businessName: string; token: string }) => void;
+}) {
+  const [signup, mode] = useState(false),
+    [busy, set] = useState(false),
+    [error, fail] = useState(""),
+    [show, reveal] = useState(false);
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    set(true);
+    fail("");
+    try {
+      login(
+        await request(
+          "auth/" + (signup ? "register" : "login"),
+          "POST",
+          Object.fromEntries(new FormData(e.currentTarget)),
+        ),
+      );
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      set(false);
+    }
+  }
+  return (
+    <main className="auth">
+      <section>
+        <Brand />
+        <form onSubmit={submit}>
+          <h1>{signup ? "Open your books" : "Welcome back"}</h1>
+          <p>
+            {signup
+              ? "Create your Hisabdar workspace."
+              : "Sign in to your business ledger."}
+          </p>
+          {signup && (
+            <label>
+              Business name
+              <input
+                required
+                minLength={2}
+                maxLength={120}
+                name="businessName"
+                autoComplete="organization"
+              />
+            </label>
+          )}
+          <label>
+            Email address
+            <input
+              required
+              type="email"
+              name="email"
+              placeholder="you@business.com"
+              autoComplete="email"
+            />
+          </label>
+          <label>
+            Password
+            <span className="password">
+              <input
+                required
+                name="password"
+                minLength={12}
+                maxLength={128}
+                type={show ? "text" : "password"}
+                autoComplete={signup ? "new-password" : "current-password"}
+                placeholder="Enter your password"
+              />
+              <button
+                type="button"
+                aria-label={show ? "Hide password" : "Show password"}
+                onClick={() => reveal(!show)}
+              >
+                {show ? <EyeOff /> : <Eye />}
+              </button>
+            </span>
+          </label>
+          {signup && <small>Use 12–128 characters.</small>}
+          {error && <p role="alert">{error}</p>}
+          <button className="primary w-full" disabled={busy}>
+            {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
+            <ArrowRight />
+          </button>
+          <p className="text-center">
+            {signup ? "Already registered?" : "New to Hisabdar?"}{" "}
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                mode(!signup);
+                fail("");
+              }}
+            >
+              {signup ? "Sign in" : "Create account"}
+            </button>
+          </p>
+        </form>
+        <small>Hisabdar &nbsp; / &nbsp; Business accounting</small>
+      </section>
+      <aside>
+        <Landscape />
+        <div>
+          <span className="eyebrow">THE HISABDAR LEDGER</span>
+          <h2>
+            Every rupee,
+            <br />
+            <em>accounted for.</em>
+          </h2>
+        </div>
+      </aside>
+    </main>
+  );
+}

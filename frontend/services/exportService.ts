@@ -1,3 +1,4 @@
+import {state} from '../ledger';
 import { AppData } from '../types';
 
 export const exportToCSV = (data: AppData) => {
@@ -16,7 +17,7 @@ export const exportToCSV = (data: AppData) => {
     csvCell(inv.date),
     csvCell(inv.dueDate),
     csvCell(inv.totalAmount.toFixed(2)),
-    csvCell(inv.status)
+    csvCell(state(data,inv))
   ]);
 
   // Combine headers and rows

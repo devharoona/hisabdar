@@ -7,7 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { User, Customer, Invoice, Expense, Payment } = require('./models');
 const { authMiddleware, getJwtSecret } = require('./auth');
-const { assertValid, sanitizeCustomer, sanitizeExpense, sanitizeInvoice, sanitizePayment } = require('./validation');
+const { assertValid, sanitizeExpense } = require('./validation');
 
 const app = express();
 const PORT = Number(process.env.API_PORT || process.env.PORT || 3001);
@@ -57,14 +57,13 @@ const publicRecord = (record) => {
   const { _id, __v, userId, ...safe } = object;
   return safe;
 };
-async function assertCustomerOwned(customerId, userId) {
-  assertValid(await Customer.exists({ id: customerId, userId }), 'Customer was not found');
-}
 
 app.get(['/health', '/api/health'], async (req, res) => {
   try {
     await connectDb();
     await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 3000 });
+    const topology = await mongoose.connection.db.command({ hello: 1 });
+    if (!topology.setName && topology.msg !== 'isdbgrid') throw new Error('Transactions require a replica set');
     res.json({ status: 'ok' });
   } catch (error) {
     // Never log connection strings or driver messages containing hostnames.
@@ -112,15 +111,10 @@ app.post('/api/auth/login', limitLogin, async (req, res, next) => {
 });
 
 // All accounting records are scoped to the authenticated business. IDs and totals are server-owned.
+require('./books')(app,publicRecord);
 app.get('/api/customers', async (req, res, next) => { try { res.json((await Customer.find({ userId: req.userId }).sort({ createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/customers', async (req, res, next) => { try { const customer = await Customer.create({ ...sanitizeCustomer(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(customer)); } catch (error) { next(error); } });
-app.put('/api/customers/:id', async (req, res, next) => { try { const customer = await Customer.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeCustomer(req.body, { partial: true }), { new: true, runValidators: true }); if (!customer) return res.status(404).json({ error: 'Customer not found' }); return res.json(publicRecord(customer)); } catch (error) { return next(error); } });
-app.delete('/api/customers/:id', async (req, res, next) => { try { const customer = await Customer.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!customer) return res.status(404).json({ error: 'Customer not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
 app.get('/api/invoices', async (req, res, next) => { try { res.json((await Invoice.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/invoices', async (req, res, next) => { try { const invoiceData = sanitizeInvoice(req.body); await assertCustomerOwned(invoiceData.customerId, req.userId); const invoice = await Invoice.create({ ...invoiceData, id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(invoice)); } catch (error) { next(error); } });
-app.put('/api/invoices/:id', async (req, res, next) => { try { const changes = sanitizeInvoice(req.body, { partial: true }); if (changes.customerId) await assertCustomerOwned(changes.customerId, req.userId); const invoice = await Invoice.findOneAndUpdate({ id: req.params.id, userId: req.userId }, changes, { new: true, runValidators: true }); if (!invoice) return res.status(404).json({ error: 'Invoice not found' }); return res.json(publicRecord(invoice)); } catch (error) { return next(error); } });
-app.delete('/api/invoices/:id', async (req, res, next) => { try { const invoice = await Invoice.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!invoice) return res.status(404).json({ error: 'Invoice not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
 app.get('/api/expenses', async (req, res, next) => { try { res.json((await Expense.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
 app.post('/api/expenses', async (req, res, next) => { try { const expense = await Expense.create({ ...sanitizeExpense(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(expense)); } catch (error) { next(error); } });
@@ -128,9 +122,6 @@ app.put('/api/expenses/:id', async (req, res, next) => { try { const expense = a
 app.delete('/api/expenses/:id', async (req, res, next) => { try { const expense = await Expense.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
 app.get('/api/payments', async (req, res, next) => { try { res.json((await Payment.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/payments', async (req, res, next) => { try { const paymentData = sanitizePayment(req.body); await assertCustomerOwned(paymentData.customerId, req.userId); if (paymentData.invoiceId) assertValid(await Invoice.exists({ id: paymentData.invoiceId, userId: req.userId }), 'Invoice was not found'); const payment = await Payment.create({ ...paymentData, id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(payment)); } catch (error) { next(error); } });
-app.put('/api/payments/:id', async (req, res, next) => { try { const changes = sanitizePayment(req.body, { partial: true }); if (changes.customerId) await assertCustomerOwned(changes.customerId, req.userId); if (changes.invoiceId) assertValid(await Invoice.exists({ id: changes.invoiceId, userId: req.userId }), 'Invoice was not found'); const payment = await Payment.findOneAndUpdate({ id: req.params.id, userId: req.userId }, changes, { new: true, runValidators: true }); if (!payment) return res.status(404).json({ error: 'Payment not found' }); return res.json(publicRecord(payment)); } catch (error) { return next(error); } });
-app.delete('/api/payments/:id', async (req, res, next) => { try { const payment = await Payment.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!payment) return res.status(404).json({ error: 'Payment not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
 app.post('/api/ai/generate', async (req, res, next) => {
   try {

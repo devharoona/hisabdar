@@ -33,7 +33,7 @@ Use distinct Atlas databases and JWT secrets for Preview and Production. Vercel 
 
 ## Run locally
 
-Prerequisite: Node.js 18.17+ and a MongoDB instance (Atlas or local).
+Use Node.js 22.18+ and MongoDB Atlas or a local replica set. Linked ledger writes use transactions. Standalone MongoDB does not support these writes. See [the design system and accounting rules](docs/design-system.md). Run node --test ledger.test.mjs from frontend for the ledger checks.
 
 ```bash
 cd backend && npm install
