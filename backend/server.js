@@ -41,7 +41,7 @@ app.use(express.json({ limit: '100kb' }));
 
 const loginAttempts = new Map();
 function limitLogin(req, res, next) {
-  const key = req.ip || 'unknown';
+  const key = (req.path.includes('password') ? 'recovery:' : 'login:') + (req.ip || 'unknown');
   const now = Date.now();
   const current = loginAttempts.get(key) || { count: 0, startedAt: now };
   if (now - current.startedAt > 15 * 60 * 1000) Object.assign(current, { count: 0, startedAt: now });
@@ -73,10 +73,17 @@ app.get(['/health', '/api/health'], async (req, res) => {
   }
 });
 
+require('./recovery')(app, connectDb, limitLogin);
+
 app.use('/api', async (req, res, next) => {
   if (req.path === '/auth/login' || req.path === '/auth/register') return next();
   authMiddleware(req, res, async () => {
-    try { await connectDb(); }
+    try {
+      await connectDb();
+      const account = await User.findById(req.userId, 'sessionVersion');
+      if (!account || (account.sessionVersion ?? 0) !== req.sessionVersion)
+        return res.status(401).json({ error: 'Invalid or expired token' });
+    }
     catch { return res.status(503).json({ error: 'Database unavailable' }); }
     next();
   });
@@ -94,7 +101,7 @@ app.post('/api/auth/register', limitLogin, async (req, res, next) => {
     const existingUser = await User.exists({ email: normalizedEmail });
     if (existingUser) return res.status(409).json({ error: signupConflict });
     const user = await User.create({ businessName: normalizedBusinessName, email: normalizedEmail, password: await bcrypt.hash(password, 12) });
-    const token = jwt.sign({ userId: user._id.toString() }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
+    const token = jwt.sign({ userId: user._id.toString(), sessionVersion: user.sessionVersion ?? 0 }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
     return res.status(201).json({ token, ...publicUser(user) });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ error: signupConflict });
@@ -109,7 +116,7 @@ app.post('/api/auth/login', limitLogin, async (req, res, next) => {
     await connectDb();
     const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
     if (!user || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ error: 'Invalid email or password' });
-    const token = jwt.sign({ userId: user._id.toString() }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
+    const token = jwt.sign({ userId: user._id.toString(), sessionVersion: user.sessionVersion ?? 0 }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
     return res.json({ token, ...publicUser(user) });
   } catch (error) { return next(error); }
 });

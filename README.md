@@ -25,6 +25,8 @@ Set these in Vercel Project Settings → Environment Variables. Do not commit th
 | --- | --- | --- |
 | `MONGO_URI` | Yes | MongoDB Atlas connection string. Allow Vercel network access in Atlas. |
 | `JWT_SECRET` | Yes | Random secret with at least 32 characters. |
+| `RESEND_API_KEY` | For password reset | Server-only Resend sending key. |
+| `EMAIL_FROM` | For password reset | A sender on a verified domain, e.g. Hisabdar <accounts@example.com>. |
 | `GEMINI_API_KEY` | No | Enables server-side AI reminders and insights. |
 | `CORS_ORIGIN` | Local/separate origin only | Comma-separated browser origins allowed to call the API. Same-origin Vercel use does not need it. |
 | `TRUST_PROXY` | Optional | Set `true` only when running behind a trusted reverse proxy. |
@@ -74,3 +76,7 @@ npm test --prefix backend
 npm exec --prefix frontend -- tsc --noEmit -p frontend/tsconfig.json
 npm run build --prefix frontend
 ```
+
+## Password recovery
+
+Set both mail variables in Vercel Production and redeploy. Without them, code requests return 503. Verify delivery to a controlled account. Codes expire after ten minutes and five attempts. New codes replace old ones after a 60-second cooldown. Account limits are stored in MongoDB. The extra IP limiter is instance-local. Configure edge limits for both recovery routes in Vercel Firewall. Successful reset revokes earlier sessions on their next API request. Monitor the server log for Recovery email delivery failed and check Resend delivery events.

@@ -1,3 +1,4 @@
+import Recovery from "../components/Recovery";
 import React, { useState } from "react";
 import { Brand } from "../components/ui";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
@@ -128,8 +129,11 @@ export default function Login({
     [busy, set] = useState(false),
     [error, fail] = useState(""),
     [show, reveal] = useState(false);
+  const [recover, setRecover] = useState(false),
+    [updated, success] = useState(false);
   const [email, setEmail] = useState("");
   function switchMode() {
+    success(false);
     mode(!signup);
     reveal(false);
     fail("");
@@ -156,86 +160,116 @@ export default function Login({
     <main className="auth">
       <section>
         <Brand />
-        <form onSubmit={submit}>
-          <h1>{signup ? "Open your books" : "Welcome back"}</h1>
-          <p>
-            {signup
-              ? "Create your Hisabdar workspace."
-              : "Sign in to your business ledger."}
-          </p>
-          {signup && (
+        {recover ? (
+          <Recovery
+            email={email}
+            setEmail={setEmail}
+            back={(ok) => {
+              setRecover(false);
+              success(ok);
+            }}
+          />
+        ) : (
+          <form onSubmit={submit}>
+            <h1>{signup ? "Open your books" : "Welcome back"}</h1>
+            <p>
+              {signup
+                ? "Create your Hisabdar workspace."
+                : "Sign in to your business ledger."}
+            </p>
+            {signup && (
+              <label>
+                Business name
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  name="businessName"
+                  autoComplete="organization"
+                />
+              </label>
+            )}
             <label>
-              Business name
+              Email address
               <input
                 required
-                minLength={2}
-                maxLength={120}
-                name="businessName"
-                autoComplete="organization"
+                type="email"
+                name="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@business.com"
+                autoComplete="email"
               />
             </label>
-          )}
-          <label>
-            Email address
-            <input
-              required
-              type="email"
-              name="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@business.com"
-              autoComplete="email"
-            />
-          </label>
-          <label>
-            Password
-            <span className="password">
-              <input
-                required
-                key={signup ? "register" : "login"}
-                name="password"
-                minLength={signup ? 12 : 1}
-                maxLength={128}
-                type={show ? "text" : "password"}
-                autoComplete={signup ? "new-password" : "current-password"}
-                placeholder="Enter your password"
-              />
+            <label>
+              Password
+              <span className="password">
+                <input
+                  required
+                  key={signup ? "register" : "login"}
+                  name="password"
+                  minLength={signup ? 12 : 1}
+                  maxLength={128}
+                  type={show ? "text" : "password"}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  aria-label={show ? "Hide password" : "Show password"}
+                  onClick={() => reveal(!show)}
+                >
+                  {show ? <EyeOff /> : <Eye />}
+                </button>
+              </span>
+            </label>
+            {!signup && (
+              <button
+                className="link justify-self-end"
+                disabled={busy}
+                type="button"
+                onClick={() => {
+                  fail("");
+                  reveal(false);
+                  setRecover(true);
+                }}
+              >
+                Forgot password?
+              </button>
+            )}
+            {updated && (
+              <p role="status">
+                Password updated. Sign in with your new password.
+              </p>
+            )}
+            {signup && <small>Use 12–128 characters.</small>}
+            {error && (
+              <p role="alert">
+                {error}{" "}
+                {signup && error.includes("already") && (
+                  <button type="button" className="link" onClick={switchMode}>
+                    Sign in with this email
+                  </button>
+                )}
+              </p>
+            )}
+            <button className="primary w-full" disabled={busy}>
+              {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
+              <ArrowRight />
+            </button>
+            <p className="text-center">
+              {signup ? "Already registered?" : "New to Hisabdar?"}{" "}
               <button
                 type="button"
-                aria-label={show ? "Hide password" : "Show password"}
-                onClick={() => reveal(!show)}
+                className="link"
+                disabled={busy}
+                onClick={switchMode}
               >
-                {show ? <EyeOff /> : <Eye />}
+                {signup ? "Sign in" : "Create account"}
               </button>
-            </span>
-          </label>
-          {signup && <small>Use 12–128 characters.</small>}
-          {error && (
-            <p role="alert">
-              {error}{" "}
-              {signup && error.includes("already") && (
-                <button type="button" className="link" onClick={switchMode}>
-                  Sign in with this email
-                </button>
-              )}
             </p>
-          )}
-          <button className="primary w-full" disabled={busy}>
-            {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
-            <ArrowRight />
-          </button>
-          <p className="text-center">
-            {signup ? "Already registered?" : "New to Hisabdar?"}{" "}
-            <button
-              type="button"
-              className="link"
-              disabled={busy}
-              onClick={switchMode}
-            >
-              {signup ? "Sign in" : "Create account"}
-            </button>
-          </p>
-        </form>
+          </form>
+        )}
         <small>Hisabdar &nbsp; / &nbsp; Business accounting</small>
       </section>
       <aside>

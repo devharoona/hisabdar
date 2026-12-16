@@ -67,6 +67,7 @@ test('requires a bearer token for accounting data', async () => {
 
 test('scopes customer reads to the authenticated owner', async (t) => {
   t.mock.method(require('mongoose'), 'connect', async () => {});
+  t.mock.method(require('../models').User,'findById',async()=>({sessionVersion:0}));
   const originalFind = Customer.find;
   let receivedFilter;
   Customer.find = (filter) => {
@@ -88,4 +89,27 @@ test('business names can be shared while login email remains unique',()=>{
  const {User}=require('../models')
  assert.equal(User.schema.path('email').options.unique,true)
  assert.ok(!User.schema.path('businessName').options.unique)
+})
+function recovery(path,body){
+ return fetch(url(appServer,'/api/auth/'+path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+}
+test('recovery validates inputs before database work',async()=>{
+ const email='test@example.invalid'
+ assert.equal((await recovery('forgot-password',{email:'invalid'})).status,400)
+ assert.equal((await recovery('reset-password',{email,code:'123456',password:'short'})).status,400)
+ assert.equal((await recovery('reset-password',{email,code:{},password:'valid-length-123'})).status,400)
+})
+test('recovery fails closed without a mail provider',async()=>{
+ const previous=process.env.RESEND_API_KEY
+ try{
+ delete process.env.RESEND_API_KEY
+ assert.equal((await recovery('forgot-password',{email:'test@example.invalid'})).status,503)
+ }finally{if(previous!==undefined)process.env.RESEND_API_KEY=previous}
+})
+test('old session is rejected after password update',async t=>{
+ t.mock.method(require('mongoose'),'connect',async()=>{})
+ t.mock.method(require('../models').User,'findById',async()=>({sessionVersion:1}))
+ const token=jwt.sign({userId:'507f1f77bcf86cd799439011',sessionVersion:0},process.env.JWT_SECRET,{issuer:'hisabdar',audience:'hisabdar-web'})
+ const res=await fetch(url(appServer,'/api/customers'),{headers:{Authorization:'Bearer '+token}})
+ assert.equal(res.status,401)
 })

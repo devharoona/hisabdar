@@ -17,6 +17,7 @@ const authMiddleware = (req, res, next) => {
   try {
     const decoded = jwt.verify(authorization.slice(7), getJwtSecret(), { issuer: 'hisabdar', audience: 'hisabdar-web' });
     req.userId = decoded.userId;
+    req.sessionVersion = decoded.sessionVersion ?? 0;
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
