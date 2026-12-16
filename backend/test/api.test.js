@@ -100,11 +100,11 @@ test('recovery validates inputs before database work',async()=>{
  assert.equal((await recovery('reset-password',{email,code:{},password:'valid-length-123'})).status,400)
 })
 test('recovery fails closed without a mail provider',async()=>{
- const previous=process.env.RESEND_API_KEY
+ const previous={...process.env}
  try{
- delete process.env.RESEND_API_KEY
+ Object.assign(process.env,{NODE_ENV:'production',VERCEL:'1',VERCEL_ENV:'production',MAIL_SIMULATE:'false',RESEND_API_KEY:''})
  assert.equal((await recovery('forgot-password',{email:'test@example.invalid'})).status,503)
- }finally{if(previous!==undefined)process.env.RESEND_API_KEY=previous}
+ }finally{for(const k of ['NODE_ENV','VERCEL','VERCEL_ENV','MAIL_SIMULATE','RESEND_API_KEY']){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k]}}
 })
 test('old session is rejected after password update',async t=>{
  t.mock.method(require('mongoose'),'connect',async()=>{})

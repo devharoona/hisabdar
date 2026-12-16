@@ -1,4 +1,4 @@
-const { randomInt, createHmac, timingSafeEqual } = require("node:crypto");
+const { randomUUID, randomInt, createHmac, timingSafeEqual } = require("node:crypto");
 const bcrypt = require("bcryptjs");
 const { User } = require("./models");
 const { getJwtSecret } = require("./auth");
@@ -24,41 +24,18 @@ function address(body) {
   );
   return email;
 }
-async function sendCode(email, code) {
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    signal: AbortSignal.timeout(8000),
-    headers: {
-      Authorization: "Bearer " + process.env.RESEND_API_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM,
-      to: [email],
-      subject: "Reset your Hisabdar password",
-      text:
-        "Your Hisabdar password reset code is " +
-        code +
-        ". It expires in 10 minutes. Never share this code. If you did not request a password reset, ignore this email.",
-    }),
-  });
-  if (!r.ok) throw Error("Mail service rejected request");
-}
-module.exports = function recovery(app, connectDb, limit) {
-  app.post("/api/auth/forgot-password", limit, async (req, res) => {
+const { deliver, configured, limit, key } = require("./mail/delivery");
+module.exports = function recovery(app, connectDb, loginLimit) {
+  app.post("/api/auth/forgot-password", loginLimit, async (req, res) => {
     const email = address(req.body);
-    if (
-      !process.env.RESEND_API_KEY?.trim() ||
-      !process.env.EMAIL_FROM?.trim()
-    ) {
-      return res
-        .status(503)
-        .json({
-          error:
-            "Password reset email is currently unavailable. Please contact the business app administrator.",
-        });
+    if (!configured()) {
+      return res.status(503).json({
+        error:
+          "Password reset email is currently unavailable. Please contact the business app administrator.",
+      });
     }
     await connectDb();
+    await limit("reset:" + key(email), 5, 3600000);
     const now = Date.now(),
       code = randomInt(1000000).toString().padStart(6, "0"),
       hash = digest(email, code);
@@ -82,7 +59,7 @@ module.exports = function recovery(app, connectDb, limit) {
     );
     if (user) {
       try {
-        await sendCode(email, code);
+        await deliver("reset", email, { code }, randomUUID());
       } catch {
         await User.updateOne(
           { _id: user._id, resetHash: hash },
@@ -93,7 +70,7 @@ module.exports = function recovery(app, connectDb, limit) {
     }
     return res.status(202).json(accepted);
   });
-  app.post("/api/auth/reset-password", limit, async (req, res) => {
+  app.post("/api/auth/reset-password", loginLimit, async (req, res) => {
     const email = address(req.body);
     const { code, password } = req.body;
     assertValid(
@@ -133,6 +110,16 @@ module.exports = function recovery(app, connectDb, limit) {
       },
     );
     if (!result.modifiedCount) return res.status(400).json(invalid);
+    try {
+      await deliver(
+        "security",
+        email,
+        { date: new Date().toISOString() },
+        user.resetHash,
+      );
+    } catch {
+      console.error("Security notification failed");
+    }
     return res.status(204).end();
   });
 };

@@ -10,7 +10,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "check": "node --check server.js && node --check auth.js && node --check models.js && node --check validation.js",
-    "test": "npm run check && node --test test/api.test.js"
+    "test": "npm run check && node --test test/api.test.js test/mail.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -77,6 +77,10 @@ npm exec --prefix frontend -- tsc --noEmit -p frontend/tsconfig.json
 npm run build --prefix frontend
 ```
 
+## Transactional email
+
+See [email setup, delivery policies and simulated testing](docs/transactional-email.md). Verify your account under Settings to send customer emails and reports.
+
 ## Password recovery
 
 Set both mail variables in Vercel Production and redeploy. Without them, code requests return 503. Verify delivery to a controlled account. Codes expire after ten minutes and five attempts. New codes replace old ones after a 60-second cooldown. Account limits are stored in MongoDB. The extra IP limiter is instance-local. Configure edge limits for both recovery routes in Vercel Firewall. Successful reset revokes earlier sessions on their next API request. Monitor the server log for Recovery email delivery failed and check Resend delivery events.

@@ -122,6 +122,7 @@ app.post('/api/auth/login', limitLogin, async (req, res, next) => {
 });
 
 // All accounting records are scoped to the authenticated business. IDs and totals are server-owned.
+require('./mail/routes')(app);
 require('./books')(app,publicRecord);
 app.get('/api/customers', async (req, res, next) => { try { res.json((await Customer.find({ userId: req.userId }).sort({ createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
 
@@ -154,7 +155,7 @@ app.use((error, req, res, next) => {
     return res.status(503).json({ error: 'Database unavailable' });
   if (error.code === 11000) return res.status(409).json({ error: 'A record with that value already exists' });
   const status = error.statusCode || (error.name === 'ValidationError' || error.name === 'CastError' ? 400 : 500);
-  if (status >= 500) console.error(error);
+  if (status >= 500) console.error('API operation failed',status);
   return res.status(status).json({ error: status >= 500 ? 'Internal server error' : error.message });
 });
 

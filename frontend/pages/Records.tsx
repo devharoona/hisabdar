@@ -1,3 +1,4 @@
+import { SendMail } from "../components/Mail";
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -253,6 +254,14 @@ export function Records({
             <h2>{money(Math.abs(balance))}</h2>
           </div>
           <div className="flex flex-wrap gap-2">
+            {!sup && balance > 0 && (
+              <SendMail
+                kind="reminder"
+                id={id}
+                recipient={person.email}
+                label="Email reminder"
+              />
+            )}
             {!sup && balance > 0 && (
               <button
                 className="bordered"

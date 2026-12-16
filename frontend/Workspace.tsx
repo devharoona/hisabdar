@@ -1,3 +1,4 @@
+import { MailSettings, SharedDocument } from "./components/Mail";
 import React, { lazy, Suspense, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
@@ -238,7 +239,9 @@ export default function Workspace({
             transition={{ type: "spring", stiffness: 350, damping: 32 }}
             className="content"
           >
-            {page === "dashboard" || page === "reports" ? (
+            {view === "mail" ? (
+              <SharedDocument ticket={id} />
+            ) : page === "dashboard" || page === "reports" ? (
               <Dashboard c={ctx} reports={page === "reports"} />
             ) : page === "settings" ? (
               <>
@@ -255,6 +258,7 @@ export default function Workspace({
                     Sign out
                   </button>
                 </section>
+                <MailSettings />
                 <div className="analytics">
                   {["Invoice CSV", "Full JSON backup"].map((x, i) => (
                     <section className="panel" key={x}>

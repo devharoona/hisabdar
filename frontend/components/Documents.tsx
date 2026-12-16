@@ -1,3 +1,4 @@
+import { SendMail } from "./Mail";
 import React from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "./ui";
@@ -124,6 +125,22 @@ export default function Documents({
     <>
       <Dialog title={title + " preview"} close={close}>
         {doc}
+        {!sup && (
+          <div className="mb-3">
+            <SendMail
+              kind={inv ? "transaction" : pay ? "received" : "statement"}
+              id={id}
+              recipient={contact?.email}
+              label={
+                inv
+                  ? "Email invoice confirmation"
+                  : pay
+                    ? "Email receipt"
+                    : "Email statement"
+              }
+            />
+          </div>
+        )}
         <button className="primary w-full" onClick={() => window.print()}>
           <Printer />
           Print / Save PDF
