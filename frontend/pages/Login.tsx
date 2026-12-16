@@ -128,6 +128,12 @@ export default function Login({
     [busy, set] = useState(false),
     [error, fail] = useState(""),
     [show, reveal] = useState(false);
+  const [email, setEmail] = useState("");
+  function switchMode() {
+    mode(!signup);
+    reveal(false);
+    fail("");
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     set(true);
@@ -175,6 +181,8 @@ export default function Login({
               required
               type="email"
               name="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
               placeholder="you@business.com"
               autoComplete="email"
             />
@@ -184,8 +192,9 @@ export default function Login({
             <span className="password">
               <input
                 required
+                key={signup ? "register" : "login"}
                 name="password"
-                minLength={12}
+                minLength={signup ? 12 : 1}
                 maxLength={128}
                 type={show ? "text" : "password"}
                 autoComplete={signup ? "new-password" : "current-password"}
@@ -201,7 +210,16 @@ export default function Login({
             </span>
           </label>
           {signup && <small>Use 12–128 characters.</small>}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p role="alert">
+              {error}{" "}
+              {signup && error.includes("already") && (
+                <button type="button" className="link" onClick={switchMode}>
+                  Sign in with this email
+                </button>
+              )}
+            </p>
+          )}
           <button className="primary w-full" disabled={busy}>
             {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
             <ArrowRight />
@@ -212,10 +230,7 @@ export default function Login({
               type="button"
               className="link"
               disabled={busy}
-              onClick={() => {
-                mode(!signup);
-                fail("");
-              }}
+              onClick={switchMode}
             >
               {signup ? "Sign in" : "Create account"}
             </button>

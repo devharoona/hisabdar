@@ -83,3 +83,9 @@ test('scopes customer reads to the authenticated owner', async (t) => {
     Customer.find = originalFind;
   }
 });
+
+test('business names can be shared while login email remains unique',()=>{
+ const {User}=require('../models')
+ assert.equal(User.schema.path('email').options.unique,true)
+ assert.ok(!User.schema.path('businessName').options.unique)
+})

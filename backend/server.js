@@ -51,6 +51,7 @@ function limitLogin(req, res, next) {
   return next();
 }
 
+const signupConflict = 'This email may already be registered. Sign in or use another email address.';
 const publicUser = (user) => ({ id: user._id.toString(), businessName: user.businessName });
 const publicRecord = (record) => {
   const object = record.toObject ? record.toObject() : record;
@@ -85,17 +86,20 @@ app.post('/api/auth/register', limitLogin, async (req, res, next) => {
   try {
     const { businessName, email, password } = req.body || {};
     assertValid(typeof businessName === 'string' && businessName.trim().length >= 2 && businessName.trim().length <= 120, 'Business name must be 2 to 120 characters');
-    assertValid(typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254, 'A valid email is required');
+    assertValid(typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.trim().length <= 254, 'A valid email is required');
     assertValid(typeof password === 'string' && password.length >= 12 && password.length <= 128, 'Password must be 12 to 128 characters');
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedBusinessName = businessName.trim();
     await connectDb();
-    const existingUser = await User.findOne({ $or: [{ email: normalizedEmail }, { businessName: normalizedBusinessName }] });
-    if (existingUser) return res.status(409).json({ error: 'Unable to create account' });
+    const existingUser = await User.exists({ email: normalizedEmail });
+    if (existingUser) return res.status(409).json({ error: signupConflict });
     const user = await User.create({ businessName: normalizedBusinessName, email: normalizedEmail, password: await bcrypt.hash(password, 12) });
     const token = jwt.sign({ userId: user._id.toString() }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
     return res.status(201).json({ token, ...publicUser(user) });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ error: signupConflict });
+    return next(error);
+  }
 });
 
 app.post('/api/auth/login', limitLogin, async (req, res, next) => {
@@ -118,7 +122,7 @@ app.get('/api/invoices', async (req, res, next) => { try { res.json((await Invoi
 
 app.get('/api/expenses', async (req, res, next) => { try { res.json((await Expense.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
 app.post('/api/expenses', async (req, res, next) => { try { const expense = await Expense.create({ ...sanitizeExpense(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(expense)); } catch (error) { next(error); } });
-app.put('/api/expenses/:id', async (req, res, next) => { try { const expense = await Expense.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeExpense(req.body, { partial: true }), { new: true, runValidators: true }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.json(publicRecord(expense)); } catch (error) { return next(error); } });
+app.put('/api/expenses/:id', async (req, res, next) => { try { const expense = await Expense.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeExpense(req.body, { partial: true }), { returnDocument: 'after', runValidators: true }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.json(publicRecord(expense)); } catch (error) { return next(error); } });
 app.delete('/api/expenses/:id', async (req, res, next) => { try { const expense = await Expense.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
 app.get('/api/payments', async (req, res, next) => { try { res.json((await Payment.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });

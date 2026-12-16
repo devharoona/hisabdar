@@ -149,6 +149,7 @@ export default function Edit({
                 onChange={(ev) => {
                   choose(ev.target.value);
                   link("");
+                  if (pay) input("");
                 }}
               >
                 <option value="">Select a contact</option>
