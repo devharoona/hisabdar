@@ -53,13 +53,14 @@ async function limit(scope, max, ms) {
   if (count.count > max) throw failure(429);
 }
 async function resend(payload, id, send = fetch, pause = sleep) {
+  let diagnostic = "network";
   for (let attempt = 0; attempt < 3; attempt++) {
     let response;
     try {
       response = await send("https://api.resend.com/emails", {
         method: "POST",
         headers: {
-          Authorization: "Bearer " + process.env.RESEND_API_KEY,
+          Authorization: "Bearer " + process.env.RESEND_API_KEY?.trim(),
           "Content-Type": "application/json",
           "Idempotency-Key": id,
         },
@@ -71,6 +72,20 @@ async function resend(payload, id, send = fetch, pause = sleep) {
       /* Transport errors may occur after acceptance. Reuse the exact request key. */
     }
     if (response?.ok) return;
+    diagnostic = "network";
+    if (response) {
+      const body = await response.json().catch(() => ({}));
+      const message = String(body?.message || "");
+      const category =
+        /only send testing|testing emails|own email/i.test(message) ? "sandbox-recipient" :
+        /not verified|verify a domain|domain is not/i.test(message) ? "unverified-domain" :
+        /api key|authorization/i.test(message) ? "api-key" :
+        /from|sender/i.test(message) ? "sender" :
+        /quota|rate limit/i.test(message) ? "quota" :
+        /restricted|suspended|blocked/i.test(message) ? "restricted" :
+        "provider";
+      diagnostic = response.status + ":" + category;
+    }
     if (response && ![408, 429, 500, 502, 503, 504].includes(response.status))
       break;
     if (attempt === 2) break;
@@ -81,7 +96,7 @@ async function resend(payload, id, send = fetch, pause = sleep) {
     if (!Number.isFinite(delay) || delay < 0 || delay > 2000) break;
     await pause(delay);
   }
-  throw failure();
+  throw Object.assign(failure(), { diagnostic });
 }
 async function deliver(kind, to, data, event, link) {
   if (!configured() || !address(to)) throw failure();
@@ -124,7 +139,7 @@ async function deliver(kind, to, data, event, link) {
       ...message,
       from: simulation()
         ? "Hisabdar <simulated@example.invalid>"
-        : process.env.EMAIL_FROM,
+        : process.env.EMAIL_FROM.trim(),
       to: [to],
     };
     if (ticket)
@@ -150,7 +165,7 @@ async function deliver(kind, to, data, event, link) {
     return { duplicate: false, simulated: simulation() };
   } catch (e) {
     await Mail.updateOne({ _id: id, lease }, { $set: { status: "failed" } });
-    console.error("Mail delivery failed", kind);
+    console.error("Mail delivery failed", kind, e.diagnostic || "internal");
     throw failure();
   }
 }

@@ -136,3 +136,12 @@ test("do not retry before a long Retry-After", async () => {
   );
   assert.equal(n, 1);
 });
+
+test('sender failures are classified without disclosing provider text', async () => {
+  const response = () => Response.json({message:'The private.example domain is not verified'}, {status:403});
+  await assert.rejects(resend({},'test',response), error => {
+    assert.equal(error.diagnostic,'403:unverified-domain');
+    assert.ok(!JSON.stringify(error).includes('private.example'));
+    return true;
+  });
+});
