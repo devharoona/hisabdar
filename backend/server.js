@@ -66,7 +66,9 @@ app.get(['/health', '/api/health'], async (req, res) => {
     await connectDb();
     await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 3000 });
     res.json({ status: 'ok' });
-  } catch {
+  } catch (error) {
+    // Never log connection strings or driver messages containing hostnames.
+    console.error('Database readiness failed', error.name, error.code, error.cause?.code);
     res.status(503).json({ status: 'unavailable' });
   }
 });
