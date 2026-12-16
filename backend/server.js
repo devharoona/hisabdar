@@ -13,12 +13,11 @@ const app = express();
 const PORT = Number(process.env.API_PORT || process.env.PORT || 3001);
 const dbConnectTimeoutMs = Number(process.env.MONGO_SERVER_SELECTION_TIMEOUT_MS || 5000);
 const isProduction = process.env.NODE_ENV === 'production';
-const allowedOrigins = (process.env.CORS_ORIGIN || (isProduction ? '' : 'http://localhost:3000'))
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .split(',').map((origin) => origin.trim()).filter(Boolean);
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('PORT must be a valid TCP port');
 if (isProduction && !process.env.MONGO_URI) throw new Error('MONGO_URI must be set in production');
-if (isProduction && allowedOrigins.length === 0) throw new Error('CORS_ORIGIN must be set in production');
 getJwtSecret();
 
 app.disable('x-powered-by');
@@ -30,10 +29,14 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   next();
 });
-app.use(cors({ origin(origin, callback) {
-  if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-  return callback(new Error('Origin is not allowed by CORS'));
-}, methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'Authorization'] }));
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const origin = req.get('origin');
+  const protocol = process.env.VERCEL === '1' ? 'https' : req.protocol;
+  if (!origin || origin === protocol + '://' + req.get('host')) return next();
+  if (!allowedOrigins.includes(origin)) return res.status(403).json({ error: 'Origin denied' });
+  return cors({ origin: true, allowedHeaders: ['Content-Type', 'Authorization'] })(req, res, next);
+});
 app.use(express.json({ limit: '100kb' }));
 
 const loginAttempts = new Map();
@@ -58,7 +61,24 @@ async function assertCustomerOwned(customerId, userId) {
   assertValid(await Customer.exists({ id: customerId, userId }), 'Customer was not found');
 }
 
-app.get('/health', (req, res) => res.status(mongoose.connection.readyState === 1 ? 200 : 503).json({ status: mongoose.connection.readyState === 1 ? 'ok' : 'unavailable' }));
+app.get(['/health', '/api/health'], async (req, res) => {
+  try {
+    await connectDb();
+    await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 3000 });
+    res.json({ status: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+  }
+});
+
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/auth/login' || req.path === '/auth/register') return next();
+  authMiddleware(req, res, async () => {
+    try { await connectDb(); }
+    catch { return res.status(503).json({ error: 'Database unavailable' }); }
+    next();
+  });
+});
 
 app.post('/api/auth/register', limitLogin, async (req, res, next) => {
   try {
@@ -68,8 +88,9 @@ app.post('/api/auth/register', limitLogin, async (req, res, next) => {
     assertValid(typeof password === 'string' && password.length >= 12 && password.length <= 128, 'Password must be 12 to 128 characters');
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedBusinessName = businessName.trim();
+    await connectDb();
     const existingUser = await User.findOne({ $or: [{ email: normalizedEmail }, { businessName: normalizedBusinessName }] });
-    if (existingUser) return res.status(409).json({ error: 'An account with that email or business name already exists' });
+    if (existingUser) return res.status(409).json({ error: 'Unable to create account' });
     const user = await User.create({ businessName: normalizedBusinessName, email: normalizedEmail, password: await bcrypt.hash(password, 12) });
     const token = jwt.sign({ userId: user._id.toString() }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
     return res.status(201).json({ token, ...publicUser(user) });
@@ -80,6 +101,7 @@ app.post('/api/auth/login', limitLogin, async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
     assertValid(typeof email === 'string' && typeof password === 'string', 'Email and password are required');
+    await connectDb();
     const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
     if (!user || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ error: 'Invalid email or password' });
     const token = jwt.sign({ userId: user._id.toString() }, getJwtSecret(), { expiresIn: '7d', issuer: 'hisabdar', audience: 'hisabdar-web' });
@@ -88,27 +110,27 @@ app.post('/api/auth/login', limitLogin, async (req, res, next) => {
 });
 
 // All accounting records are scoped to the authenticated business. IDs and totals are server-owned.
-app.get('/api/customers', authMiddleware, async (req, res, next) => { try { res.json((await Customer.find({ userId: req.userId }).sort({ createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/customers', authMiddleware, async (req, res, next) => { try { const customer = await Customer.create({ ...sanitizeCustomer(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(customer)); } catch (error) { next(error); } });
-app.put('/api/customers/:id', authMiddleware, async (req, res, next) => { try { const customer = await Customer.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeCustomer(req.body, { partial: true }), { new: true, runValidators: true }); if (!customer) return res.status(404).json({ error: 'Customer not found' }); return res.json(publicRecord(customer)); } catch (error) { return next(error); } });
-app.delete('/api/customers/:id', authMiddleware, async (req, res, next) => { try { const customer = await Customer.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!customer) return res.status(404).json({ error: 'Customer not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
+app.get('/api/customers', async (req, res, next) => { try { res.json((await Customer.find({ userId: req.userId }).sort({ createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
+app.post('/api/customers', async (req, res, next) => { try { const customer = await Customer.create({ ...sanitizeCustomer(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(customer)); } catch (error) { next(error); } });
+app.put('/api/customers/:id', async (req, res, next) => { try { const customer = await Customer.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeCustomer(req.body, { partial: true }), { new: true, runValidators: true }); if (!customer) return res.status(404).json({ error: 'Customer not found' }); return res.json(publicRecord(customer)); } catch (error) { return next(error); } });
+app.delete('/api/customers/:id', async (req, res, next) => { try { const customer = await Customer.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!customer) return res.status(404).json({ error: 'Customer not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
-app.get('/api/invoices', authMiddleware, async (req, res, next) => { try { res.json((await Invoice.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/invoices', authMiddleware, async (req, res, next) => { try { const invoiceData = sanitizeInvoice(req.body); await assertCustomerOwned(invoiceData.customerId, req.userId); const invoice = await Invoice.create({ ...invoiceData, id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(invoice)); } catch (error) { next(error); } });
-app.put('/api/invoices/:id', authMiddleware, async (req, res, next) => { try { const changes = sanitizeInvoice(req.body, { partial: true }); if (changes.customerId) await assertCustomerOwned(changes.customerId, req.userId); const invoice = await Invoice.findOneAndUpdate({ id: req.params.id, userId: req.userId }, changes, { new: true, runValidators: true }); if (!invoice) return res.status(404).json({ error: 'Invoice not found' }); return res.json(publicRecord(invoice)); } catch (error) { return next(error); } });
-app.delete('/api/invoices/:id', authMiddleware, async (req, res, next) => { try { const invoice = await Invoice.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!invoice) return res.status(404).json({ error: 'Invoice not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
+app.get('/api/invoices', async (req, res, next) => { try { res.json((await Invoice.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
+app.post('/api/invoices', async (req, res, next) => { try { const invoiceData = sanitizeInvoice(req.body); await assertCustomerOwned(invoiceData.customerId, req.userId); const invoice = await Invoice.create({ ...invoiceData, id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(invoice)); } catch (error) { next(error); } });
+app.put('/api/invoices/:id', async (req, res, next) => { try { const changes = sanitizeInvoice(req.body, { partial: true }); if (changes.customerId) await assertCustomerOwned(changes.customerId, req.userId); const invoice = await Invoice.findOneAndUpdate({ id: req.params.id, userId: req.userId }, changes, { new: true, runValidators: true }); if (!invoice) return res.status(404).json({ error: 'Invoice not found' }); return res.json(publicRecord(invoice)); } catch (error) { return next(error); } });
+app.delete('/api/invoices/:id', async (req, res, next) => { try { const invoice = await Invoice.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!invoice) return res.status(404).json({ error: 'Invoice not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
-app.get('/api/expenses', authMiddleware, async (req, res, next) => { try { res.json((await Expense.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/expenses', authMiddleware, async (req, res, next) => { try { const expense = await Expense.create({ ...sanitizeExpense(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(expense)); } catch (error) { next(error); } });
-app.put('/api/expenses/:id', authMiddleware, async (req, res, next) => { try { const expense = await Expense.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeExpense(req.body, { partial: true }), { new: true, runValidators: true }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.json(publicRecord(expense)); } catch (error) { return next(error); } });
-app.delete('/api/expenses/:id', authMiddleware, async (req, res, next) => { try { const expense = await Expense.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
+app.get('/api/expenses', async (req, res, next) => { try { res.json((await Expense.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
+app.post('/api/expenses', async (req, res, next) => { try { const expense = await Expense.create({ ...sanitizeExpense(req.body), id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(expense)); } catch (error) { next(error); } });
+app.put('/api/expenses/:id', async (req, res, next) => { try { const expense = await Expense.findOneAndUpdate({ id: req.params.id, userId: req.userId }, sanitizeExpense(req.body, { partial: true }), { new: true, runValidators: true }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.json(publicRecord(expense)); } catch (error) { return next(error); } });
+app.delete('/api/expenses/:id', async (req, res, next) => { try { const expense = await Expense.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!expense) return res.status(404).json({ error: 'Expense not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
-app.get('/api/payments', authMiddleware, async (req, res, next) => { try { res.json((await Payment.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
-app.post('/api/payments', authMiddleware, async (req, res, next) => { try { const paymentData = sanitizePayment(req.body); await assertCustomerOwned(paymentData.customerId, req.userId); if (paymentData.invoiceId) assertValid(await Invoice.exists({ id: paymentData.invoiceId, userId: req.userId }), 'Invoice was not found'); const payment = await Payment.create({ ...paymentData, id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(payment)); } catch (error) { next(error); } });
-app.put('/api/payments/:id', authMiddleware, async (req, res, next) => { try { const changes = sanitizePayment(req.body, { partial: true }); if (changes.customerId) await assertCustomerOwned(changes.customerId, req.userId); if (changes.invoiceId) assertValid(await Invoice.exists({ id: changes.invoiceId, userId: req.userId }), 'Invoice was not found'); const payment = await Payment.findOneAndUpdate({ id: req.params.id, userId: req.userId }, changes, { new: true, runValidators: true }); if (!payment) return res.status(404).json({ error: 'Payment not found' }); return res.json(publicRecord(payment)); } catch (error) { return next(error); } });
-app.delete('/api/payments/:id', authMiddleware, async (req, res, next) => { try { const payment = await Payment.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!payment) return res.status(404).json({ error: 'Payment not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
+app.get('/api/payments', async (req, res, next) => { try { res.json((await Payment.find({ userId: req.userId }).sort({ date: -1, createdAt: -1 })).map(publicRecord)); } catch (error) { next(error); } });
+app.post('/api/payments', async (req, res, next) => { try { const paymentData = sanitizePayment(req.body); await assertCustomerOwned(paymentData.customerId, req.userId); if (paymentData.invoiceId) assertValid(await Invoice.exists({ id: paymentData.invoiceId, userId: req.userId }), 'Invoice was not found'); const payment = await Payment.create({ ...paymentData, id: crypto.randomUUID(), userId: req.userId }); res.status(201).json(publicRecord(payment)); } catch (error) { next(error); } });
+app.put('/api/payments/:id', async (req, res, next) => { try { const changes = sanitizePayment(req.body, { partial: true }); if (changes.customerId) await assertCustomerOwned(changes.customerId, req.userId); if (changes.invoiceId) assertValid(await Invoice.exists({ id: changes.invoiceId, userId: req.userId }), 'Invoice was not found'); const payment = await Payment.findOneAndUpdate({ id: req.params.id, userId: req.userId }, changes, { new: true, runValidators: true }); if (!payment) return res.status(404).json({ error: 'Payment not found' }); return res.json(publicRecord(payment)); } catch (error) { return next(error); } });
+app.delete('/api/payments/:id', async (req, res, next) => { try { const payment = await Payment.findOneAndDelete({ id: req.params.id, userId: req.userId }); if (!payment) return res.status(404).json({ error: 'Payment not found' }); return res.status(204).send(); } catch (error) { return next(error); } });
 
-app.post('/api/ai/generate', authMiddleware, async (req, res, next) => {
+app.post('/api/ai/generate', async (req, res, next) => {
   try {
     const { prompt } = req.body || {};
     assertValid(typeof prompt === 'string' && prompt.length > 0 && prompt.length <= 2000, 'Invalid AI request');
@@ -124,7 +146,8 @@ app.post('/api/ai/generate', authMiddleware, async (req, res, next) => {
 
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((error, req, res, next) => {
-  if (error.message === 'Origin is not allowed by CORS') return res.status(403).json({ error: error.message });
+  if (error.name === 'MongooseServerSelectionError' || error.name === 'MongoServerSelectionError')
+    return res.status(503).json({ error: 'Database unavailable' });
   if (error.code === 11000) return res.status(409).json({ error: 'A record with that value already exists' });
   const status = error.statusCode || (error.name === 'ValidationError' || error.name === 'CastError' ? 400 : 500);
   if (status >= 500) console.error(error);
@@ -136,9 +159,8 @@ async function connectDb() {
   if (mongoose.connection.readyState === 1) return mongoose.connection;
   if (!connectionPromise) {
     connectionPromise = mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/hisabdar', { serverSelectionTimeoutMS: dbConnectTimeoutMs })
-      .catch((error) => {
+      .finally(() => {
         connectionPromise = undefined;
-        throw error;
       });
   }
   return connectionPromise;

@@ -6,6 +6,7 @@ export default defineConfig(() => {
     return {
       server: {
         port: 3000,
+        proxy: { '/api': { target: 'http://localhost:4000' } },
         host: '0.0.0.0',
       },
       plugins: [react()],

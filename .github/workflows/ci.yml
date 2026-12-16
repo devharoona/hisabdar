@@ -26,7 +26,8 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
       - name: Type-check frontend
-        run: npm exec --prefix frontend -- tsc --noEmit -p tsconfig.json
+        working-directory: frontend
+        run: npm exec -- tsc --noEmit -p tsconfig.json
       - name: Build frontend
         run: npm run build --prefix frontend
       - name: Audit frontend production dependencies

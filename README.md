@@ -10,7 +10,7 @@ Browser
   ├── Vite + React static frontend (Vercel)
   │       │ relative /api requests
   │
-  └── Node.js serverless API (Vercel /api/[...path])
+  └── Node.js serverless API (/api/* → api/index.js)
           │
           └── MongoDB Atlas
 ```
@@ -36,7 +36,8 @@ Use distinct Atlas databases and JWT secrets for Preview and Production. Vercel 
 Prerequisite: Node.js 18.17+ and a MongoDB instance (Atlas or local).
 
 ```bash
-npm install --prefix backend
+cd backend && npm install
+cd ..
 cd frontend && npm install && npm run dev
 ```
 
@@ -46,7 +47,7 @@ In a second terminal, start the API:
 API_PORT=4000 MONGO_URI="mongodb+srv://..." JWT_SECRET="a-random-secret-with-at-least-32-characters" node api/local-server.js
 ```
 
-The frontend defaults to `http://localhost:4000/api`. To use another API origin locally, create `frontend/.env.local` with `VITE_API_URL=http://localhost:4000/api`.
+Open http://localhost:3000. Vite proxies /api to port 4000. For direct cross-origin calls, set CORS_ORIGIN to the exact frontend origin.
 
 ## Deploy to Vercel
 
@@ -64,12 +65,12 @@ GitHub Actions runs tests, type checks, production build, and dependency audits 
 curl -i https://your-project.vercel.app/api/health
 ```
 
-Expect `200 {"status":"ok"}` when Atlas is connected. Then create an account and add a customer. To test outage behavior, temporarily use an invalid API URL in a preview build: the application must show its data-load error panel and must not render demo records.
+Expect `200 {"status":"ok"}` when Atlas responds and 503 when unavailable. Create an account, add a customer and reload. Locally stop the API and refresh while signed in. Confirm the retry panel appears without demo records. Restart the API and retry.
 
 ## Checks
 
 ```bash
 npm test --prefix backend
-npm exec --prefix frontend -- tsc --noEmit -p tsconfig.json
+npm exec --prefix frontend -- tsc --noEmit -p frontend/tsconfig.json
 npm run build --prefix frontend
 ```

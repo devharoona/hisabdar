@@ -10,7 +10,7 @@ const http = require('node:http');
 const jwt = require('jsonwebtoken');
 const { app } = require('../server');
 const { Customer } = require('../models');
-const vercelHandler = require('../../api/[...path]');
+const vercelHandler = require('../../api/index');
 
 function listen(handler) {
   return new Promise((resolve) => {
@@ -55,12 +55,18 @@ test('enforces the 12-character password policy before database work', async () 
   assert.match((await response.json()).error, /12 to 128/);
 });
 
+test('local readiness accepts same origin and checks the DB', async () => {
+  const response = await fetch(url(appServer, '/api/health'), { headers: { Origin: url(appServer, '') } });
+  assert.equal(response.status, 503);
+});
+
 test('requires a bearer token for accounting data', async () => {
   const response = await fetch(url(appServer, '/api/customers'));
   assert.equal(response.status, 401);
 });
 
-test('scopes customer reads to the authenticated owner', async () => {
+test('scopes customer reads to the authenticated owner', async (t) => {
+  t.mock.method(require('mongoose'), 'connect', async () => {});
   const originalFind = Customer.find;
   let receivedFilter;
   Customer.find = (filter) => {
@@ -70,7 +76,7 @@ test('scopes customer reads to the authenticated owner', async () => {
 
   try {
     const token = jwt.sign({ userId: '507f1f77bcf86cd799439011' }, process.env.JWT_SECRET, { issuer: 'hisabdar', audience: 'hisabdar-web' });
-    const response = await fetch(url(appServer, '/api/customers'), { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(url(apiServer, '/api/customers'), { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
     assert.deepEqual(receivedFilter, { userId: '507f1f77bcf86cd799439011' });
   } finally {
